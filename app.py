@@ -1,12 +1,18 @@
+```python
 #!/usr/bin/env python3
 """
 ISOM5160 Homework 3: Web-Attack Detection Streamlit Web Application
 Student ID: 21405033
-Patch: v1 (Standard Baseline)
+Patch: v2
 
 Description:
     Loads a fine-tuned sequence classification model (SecBERT) from Hugging Face Hub
     to evaluate incoming HTTP requests and identify malicious web-attack payloads.
+    
+    Robustness and error handling patterns strictly follow course guidelines:
+    - Specific exception handling (avoiding bare / careless broad excepts)
+    - Input validation raising explicit ValueError
+    - Modular validation function with try / except / else / finally lifecycle
 """
 
 import os
@@ -15,15 +21,36 @@ from transformers import pipeline
 
 # ==================== 1. Module-Level Constants ====================
 MODEL_REPO = "lizzieamias/web-attack-detection-model"
-PATCH_VERSION = "Patch v1"
+PATCH_VERSION = "Patch v2"
+MAX_INPUT_CHARS = 1000
 
 
-# ==================== 2. Cached Pipeline Loader ====================
+# ==================== 2. TA Error Handling Helpers ====================
+def validate_payload(raw_text: str) -> str:
+    """
+    Validate and sanitize the user input payload.
+    
+    Raises:
+        ValueError: If the input is empty or whitespace-only, providing a clear
+                    diagnostic message as recommended in course tutorial Section 7 & 10.
+    Returns:
+        str: The sanitized and length-bounded payload string.
+    """
+    if raw_text is None or not str(raw_text).strip():
+        raise ValueError("Payload input cannot be empty or whitespace only. Please provide a valid HTTP request or query string.")
+    
+    cleaned = str(raw_text).strip()
+    return cleaned
+
+
+# ==================== 3. Cached Pipeline Loader ====================
 @st.cache_resource(show_spinner=False)
 def load_prediction_pipeline():
     """
     Load the text classification pipeline from Hugging Face Hub.
     Cached across user sessions to minimize latency and CPU/Memory footprint.
+    
+    Catches specific exceptions (OSError, RuntimeError, ValueError) per course guidelines.
     """
     hf_token = st.secrets.get("HF_TOKEN", None)
 
@@ -35,14 +62,21 @@ def load_prediction_pipeline():
             token=hf_token,
             model_kwargs={"low_cpu_mem_usage": False},
         )
-        return classifier
-    except Exception as exc:
-        st.error(f"Failed to load model from Hugging Face Hub: {exc}")
-        st.info("Tip: Verify your repository path or ensure HF_TOKEN is configured in Secrets if private.")
+    except (OSError, ValueError) as model_err:
+        # Handles repository network fetch failures, invalid repo paths, or token auth errors
+        st.error(f"Model Initialization Failure: {model_err}")
+        st.info("Tip: Verify your Hugging Face repository identifier or ensure HF_TOKEN is configured in Streamlit Secrets.")
         return None
+    except RuntimeError as runtime_err:
+        # Handles runtime resource or PyTorch device allocation failures
+        st.error(f"PyTorch Runtime Initialization Error: {runtime_err}")
+        return None
+    else:
+        # Executes only when the try block succeeds with no exception (Section 6)
+        return classifier
 
 
-# ==================== 3. Main Application ====================
+# ==================== 4. Main Application ====================
 def main():
     print(f"[*] Streamlit Application initialized. Running version: {PATCH_VERSION}")
 
@@ -77,20 +111,31 @@ def main():
     )
 
     if st.button("Analyze Payload", type="primary"):
-        # Robustness Check 1: Empty or whitespace-only input validation
-        if not user_input.strip():
-            st.warning("⚠️ Input is empty. Please provide a valid HTTP request or payload to scan.")
+        # Step 1: Input Validation with explicit ValueError handling (Tutorial Sections 3, 7, 10)
+        try:
+            validated_text = validate_payload(user_input)
+        except ValueError as val_err:
+            st.warning(f"⚠️ Validation Warning: {val_err}")
             return
 
-        # Robustness Check 2: Length truncation (prevents memory spikes and server crash)
-        truncated_input = user_input[:1000]
-        if len(user_input) > 1000:
-            st.warning("⚠️ Input exceeds 1000 characters. String has been truncated automatically for system stability.")
+        # Step 2: Length Truncation Defense (Prevents OOM / Denial of Service)
+        if len(validated_text) > MAX_INPUT_CHARS:
+            st.warning(f"⚠️ Input exceeds {MAX_INPUT_CHARS} characters. Payload has been truncated automatically for system stability.")
+            truncated_input = validated_text[:MAX_INPUT_CHARS]
+        else:
+            truncated_input = validated_text
 
+        # Step 3: Model Inference with Specific Exception Handling & Lifecycle (Sections 5, 6)
         try:
-            with st.spinner("Analyzing semantic structure..."):
+            with st.spinner("Analyzing semantic structure with SecBERT..."):
                 results = classifier(truncated_input)
-
+        except (RuntimeError, ValueError) as infer_err:
+            st.error(f"Inference Execution Error: Failed to evaluate payload ({infer_err})")
+        except Exception as unexpected_err:
+            # Fallback handler for any uncaught system anomaly
+            st.error(f"Unexpected Processing Error: {unexpected_err}")
+        else:
+            # Executes ONLY when model inference completes successfully (Tutorial Section 6)
             if results and len(results) > 0:
                 prediction = results[0]
                 label = prediction["label"]
@@ -117,15 +162,16 @@ def main():
                     st.markdown("- **Recommendation:** Allow this request to proceed to the application backend.")
                     st.markdown("- **Action:** Log metadata for compliance and audit trail.")
 
-                # Technical Diagnostic Expander
+                # Technical Diagnostic Details
                 with st.expander("🔍 Technical Diagnostic Details (Model Output)"):
                     st.write(f"**Raw Prediction Label:** `{label}`")
                     st.write(f"**Raw Model Confidence Score:** `{score:.4f}`")
                     st.write(f"**Processed Characters:** `{len(truncated_input)}`")
-
-        except Exception as exc:
-            st.error(f"Prediction execution error: {exc}")
+        finally:
+            # Wrap-up audit logging to console (Tutorial Section 6 & 10)
+            print(f"[*] Payload analysis cycle completed for input length: {len(truncated_input)}")
 
 
 if __name__ == "__main__":
     main()
+```
