@@ -5,7 +5,7 @@ Student ID: 21405033
 Patch: v1 (Standard Baseline)
 
 Description:
-    Loads a fine-tuned sequence classification model (SecBERT) from Hugging Face Hub 
+    Loads a fine-tuned sequence classification model (SecBERT) from Hugging Face Hub
     to evaluate incoming HTTP requests and identify malicious web-attack payloads.
 """
 
@@ -14,7 +14,6 @@ import streamlit as st
 from transformers import pipeline
 
 # ==================== 1. Module-Level Constants ====================
-# This points directly to your uploaded fine-tuned SecBERT model
 MODEL_REPO = "lizzieamias/web-attack-detection-model"
 PATCH_VERSION = "Patch v1"
 
@@ -26,27 +25,25 @@ def load_prediction_pipeline():
     Load the text classification pipeline from Hugging Face Hub.
     Cached across user sessions to minimize latency and CPU/Memory footprint.
     """
-    # Retrieve Hugging Face token securely from Streamlit Secrets (for deployment)
     hf_token = st.secrets.get("HF_TOKEN", None)
 
     try:
         classifier = pipeline(
             "text-classification",
             model=MODEL_REPO,
-            device="cpu",  # Forced CPU execution constraint per assignment requirements
+            device="cpu",
             token=hf_token,
-            model_kwargs={"low_cpu_mem_usage": False},  # Mandatory flag per assignment instructions
+            model_kwargs={"low_cpu_mem_usage": False},
         )
         return classifier
     except Exception as exc:
         st.error(f"Failed to load model from Hugging Face Hub: {exc}")
-        st.info("💡 Tip: Verify your repository path or ensure HF_TOKEN is configured in Secrets if private.")
+        st.info("Tip: Verify your repository path or ensure HF_TOKEN is configured in Secrets if private.")
         return None
 
 
 # ==================== 3. Main Application ====================
 def main():
-    # Print patch identification to server console on startup (Best Practice Requirement)
     print(f"[*] Streamlit Application initialized. Running version: {PATCH_VERSION}")
 
     st.set_page_config(
@@ -55,11 +52,11 @@ def main():
         layout="centered",
     )
 
-    # Header and student attribution (Clearly visible in UI)
+    # Header and student attribution (Anonymous mode: Student ID only)
     st.title("🛡️ Web-Attack Detection System")
     st.caption(f"Student ID: **21405033** | Version: **{PATCH_VERSION}**")
 
-    # Mandatory teaching prototype disclaimer (Required to avoid confusing with production controls)
+    # Mandatory teaching prototype disclaimer
     st.info("⚠️ **Academic Notice:** This application is an academic teaching prototype, not an active production security control.")
 
     # Load model pipeline
@@ -80,12 +77,12 @@ def main():
     )
 
     if st.button("Analyze Payload", type="primary"):
-        # 🛡️ Robustness Check 1: Empty or whitespace-only input validation
+        # Robustness Check 1: Empty or whitespace-only input validation
         if not user_input.strip():
             st.warning("⚠️ Input is empty. Please provide a valid HTTP request or payload to scan.")
             return
 
-        # 🛡️ Robustness Check 2: Length truncation (prevents memory spikes and server crash)
+        # Robustness Check 2: Length truncation (prevents memory spikes and server crash)
         truncated_input = user_input[:1000]
         if len(user_input) > 1000:
             st.warning("⚠️ Input exceeds 1000 characters. String has been truncated automatically for system stability.")
@@ -99,7 +96,7 @@ def main():
                 label = prediction["label"]
                 score = prediction["score"]
 
-                # Non-technical friendly label mapping (Translate label indices to human-readable states)
+                # Non-technical friendly label mapping
                 is_attack = "1" in label or "LABEL_1" in label or "attack" in label.lower()
 
                 st.markdown("---")
@@ -119,6 +116,12 @@ def main():
                     st.markdown("**Actionable System Guidance:**")
                     st.markdown("- **Recommendation:** Allow this request to proceed to the application backend.")
                     st.markdown("- **Action:** Log metadata for compliance and audit trail.")
+
+                # Technical Diagnostic Expander
+                with st.expander("🔍 Technical Diagnostic Details (Model Output)"):
+                    st.write(f"**Raw Prediction Label:** `{label}`")
+                    st.write(f"**Raw Model Confidence Score:** `{score:.4f}`")
+                    st.write(f"**Processed Characters:** `{len(truncated_input)}`")
 
         except Exception as exc:
             st.error(f"Prediction execution error: {exc}")
