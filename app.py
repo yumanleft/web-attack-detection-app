@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """
 ISOM5160 Homework 3: Web-Attack Detection Streamlit Web Application
-Student Name: Chau Wai Tong
 Student ID: 21405033
-Patch: v1
+Patch: v1 (Standard Baseline)
 
 Description:
     Loads a fine-tuned sequence classification model (SecBERT) from Hugging Face Hub 
