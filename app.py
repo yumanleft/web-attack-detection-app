@@ -57,7 +57,7 @@ def main():
 
     # Header and student attribution (Clearly visible in UI)
     st.title("🛡️ Web-Attack Detection System")
-    st.caption(f"Student Name: **Chau Wai Tong** | Student ID: **21405033** | Version: **{PATCH_VERSION}**")
+    st.caption(f"Student ID: **21405033** | Version: **{PATCH_VERSION}**")
 
     # Mandatory teaching prototype disclaimer (Required to avoid confusing with production controls)
     st.info("⚠️ **Academic Notice:** This application is an academic teaching prototype, not an active production security control.")
